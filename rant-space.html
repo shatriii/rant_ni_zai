@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rant Space</title>
+<style>
+:root{
+  --bg:#f4f1ec; --surface:#ffffff; --text:#2b2a33; --muted:#7a7785;
+  --mine:#5b5bd6; --mine-text:#ffffff; --remind:#e6f4ea; --remind-text:#1f4d32; --border:#e3dfd8;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#16161c; --surface:#22222b; --text:#ececf1; --muted:#9a98a8;
+    --mine:#7373ea; --mine-text:#ffffff; --remind:#1d3326; --remind-text:#bfe6cc; --border:#33333f; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#16161c; --surface:#22222b; --text:#ececf1; --muted:#9a98a8;
+  --mine:#7373ea; --mine-text:#ffffff; --remind:#1d3326; --remind-text:#bfe6cc; --border:#33333f; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center}
+.app{width:100%;max-width:640px;height:100%;display:flex;flex-direction:column;background:var(--bg)}
+header{padding:14px 16px 0;background:var(--surface);border-bottom:1px solid var(--border)}
+h1{font-size:18px;margin:0 0 2px}
+.sub{font-size:13px;color:var(--muted);margin:0 0 10px}
+.tabs{display:flex;gap:4px}
+.tab{flex:1;padding:10px;border:0;background:none;color:var(--muted);font-size:14px;font-weight:600;cursor:pointer;border-bottom:3px solid transparent}
+.tab.active{color:var(--mine);border-color:var(--mine)}
+.view{flex:1;overflow-y:auto;padding:16px;display:none;flex-direction:column;gap:10px}
+.view.active{display:flex}
+.row{display:flex;flex-direction:column;max-width:85%}
+.row.me{align-self:flex-end;align-items:flex-end}
+.row.bot{align-self:flex-start;align-items:flex-start}
+.bubble{padding:10px 14px;border-radius:18px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;font-size:15px}
+.me .bubble{background:var(--mine);color:var(--mine-text);border-bottom-right-radius:4px}
+.bot .bubble{background:var(--remind);color:var(--remind-text);border-bottom-left-radius:4px}
+.bot .bubble.plain{background:var(--surface);color:var(--text)}
+.meta{font-size:11px;color:var(--muted);margin:3px 6px}
+.composer{display:flex;gap:8px;padding:10px 12px;background:var(--surface);border-top:1px solid var(--border)}
+textarea{flex:1;resize:none;border:1px solid var(--border);border-radius:20px;padding:10px 14px;font:inherit;font-size:15px;background:var(--bg);color:var(--text);max-height:120px;outline:none}
+textarea:focus{border-color:var(--mine)}
+.send{border:0;border-radius:50%;width:42px;height:42px;background:var(--mine);color:#fff;font-size:18px;cursor:pointer;align-self:flex-end}
+.send:disabled{opacity:.4;cursor:default}
+.search{width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-size:14px}
+.day{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:10px 2px 0}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px 14px}
+.card .text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.45}
+.card .rem{margin-top:10px;padding:8px 10px;border-radius:10px;background:var(--remind);color:var(--remind-text);font-size:14px}
+.card .foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px;color:var(--muted)}
+.del{background:none;border:0;color:var(--muted);cursor:pointer;font-size:12px;text-decoration:underline}
+.empty{text-align:center;color:var(--muted);margin-top:40px;font-size:14px}
+.clear{align-self:center;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>💬 Rant Space</h1>
+    <p class="sub">Say it all. Nobody’s judging. Everything stays on this device.</p>
+    <div class="tabs">
+      <button class="tab active" data-view="chat">Rant</button>
+      <button class="tab" data-view="vault">Repository</button>
+    </div>
+  </header>
+
+  <main id="chat" class="view active"></main>
+  <div class="composer" id="composer">
+    <textarea id="input" rows="1" placeholder="Type your rant here…"></textarea>
+    <button class="send" id="send" disabled aria-label="Send">➤</button>
+  </div>
+
+  <section id="vault" class="view">
+    <input class="search" id="search" placeholder="Search your rants…">
+    <div id="vaultList"></div>
+  </section>
+</div>
+
+<script>
+const KEY = "rantspace.v1";
+const REMINDERS = [
+  "You’re allowed to feel this way. Letting it out was a healthy move.",
+  "This feeling is real, but it isn’t permanent. It will pass.",
+  "You’ve gotten through every hard day so far. You’ll get through this one too.",
+  "Take a slow breath in… and out. You’re doing better than you think.",
+  "Be gentle with yourself today. You’re only human.",
+  "Not everything is yours to carry. Put something down for a while.",
+  "Drink some water, stretch a little, and give yourself a small break.",
+  "Your worth isn’t measured by how today went.",
+  "It’s okay to rest. Rest is productive too.",
+  "Proud of you for expressing it instead of bottling it up.",
+  "One thing at a time. You don’t have to solve everything tonight.",
+  "Tomorrow is a fresh page. You deserve a softer day."
+];
+const THEMED = [
+  { re:/tired|exhaust|burn|sleep/i, msg:"You sound worn out. Rest isn’t laziness, it’s fuel. Please sleep when you can." },
+  { re:/work|boss|job|school|exam|deadline/i, msg:"Work and school can be a lot. Your effort matters even when it’s not noticed." },
+  { re:/alone|lonely|nobody|no one/i, msg:"You’re not as alone as it feels. Consider reaching out to one person you trust." },
+  { re:/angry|mad|hate|furious|annoy/i, msg:"Anger is a signal, not a flaw. Let it cool, then decide what you need." },
+  { re:/sad|cry|hurt|heartbr/i, msg:"It’s okay to cry. Your feelings are valid and they matter." }
+];
+
+let rants = [];
+try { rants = JSON.parse(localStorage.getItem(KEY) || "[]"); if(!Array.isArray(rants)) rants = []; } catch(e){ rants = []; }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(rants)); }catch(e){} }
+
+const $ = id => document.getElementById(id);
+const chat = $("chat"), input = $("input"), sendBtn = $("send");
+
+function pickReminder(text){
+  const t = THEMED.find(x => x.re.test(text));
+  if (t && Math.random() < 0.6) return t.msg;
+  return REMINDERS[Math.floor(Math.random()*REMINDERS.length)];
+}
+const fmtDate = ts => new Date(ts).toLocaleDateString(undefined,{weekday:"long",year:"numeric",month:"long",day:"numeric"});
+const fmtTime = ts => new Date(ts).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"});
+const fmtShort = ts => new Date(ts).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"}) + " · " + fmtTime(ts);
+
+function bubble(kind, text, meta, plain){
+  const row = document.createElement("div"); row.className = "row " + kind;
+  const b = document.createElement("div"); b.className = "bubble" + (plain ? " plain" : ""); b.textContent = text;
+  row.appendChild(b);
+  if (meta){ const m = document.createElement("div"); m.className = "meta"; m.textContent = meta; row.appendChild(m); }
+  chat.appendChild(row);
+  return row;
+}
+function scrollDown(){ chat.scrollTop = chat.scrollHeight; }
+
+function renderChat(){
+  chat.innerHTML = "";
+  bubble("bot","Hi 👋 This is your safe space. Rant about anything and I’ll listen.","",true);
+  let lastDay = "";
+  rants.forEach(r => {
+    const d = fmtDate(r.ts);
+    if (d !== lastDay){ const s = document.createElement("div"); s.className="day"; s.style.textAlign="center"; s.textContent=d; chat.appendChild(s); lastDay=d; }
+    bubble("me", r.text, fmtShort(r.ts));
+    bubble("bot", "💚 " + r.reminder);
+  });
+  scrollDown();
+}
+
+function sendRant(){
+  const text = input.value.trim();
+  if (!text) return;
+  const rant = { id: Date.now().toString(36)+Math.random().toString(36).slice(2,6), ts: Date.now(), text, reminder: pickReminder(text) };
+  rants.push(rant); save();
+  input.value = ""; autoGrow(); sendBtn.disabled = true;
+  renderChat();
+  // typing effect for the reminder
+  const last = chat.lastElementChild; last.style.opacity = 0;
+  setTimeout(()=>{ last.style.transition="opacity .4s"; last.style.opacity = 1; scrollDown(); }, 700);
+  renderVault();
+}
+
+function autoGrow(){ input.style.height="auto"; input.style.height = Math.min(input.scrollHeight,120)+"px"; }
+input.addEventListener("input", ()=>{ autoGrow(); sendBtn.disabled = !input.value.trim(); });
+input.addEventListener("keydown", e => { if (e.key==="Enter" && !e.shiftKey){ e.preventDefault(); sendRant(); } });
+sendBtn.addEventListener("click", sendRant);
+
+function renderVault(){
+  const q = $("search").value.trim().toLowerCase();
+  const list = $("vaultList"); list.innerHTML = "";
+  const items = rants.filter(r => !q || r.text.toLowerCase().includes(q)).slice().reverse();
+  if (!items.length){
+    const e = document.createElement("div"); e.className="empty";
+    e.textContent = rants.length ? "No rants match your search." : "Nothing here yet. Go let it out in the Rant tab.";
+    list.appendChild(e); return;
+  }
+  list.style.display="flex"; list.style.flexDirection="column"; list.style.gap="10px";
+  let lastDay = "";
+  items.forEach(r => {
+    const d = fmtDate(r.ts);
+    if (d !== lastDay){ const s = document.createElement("div"); s.className="day"; s.textContent=d; list.appendChild(s); lastDay=d; }
+    const c = document.createElement("div"); c.className="card";
+    const t = document.createElement("div"); t.className="text"; t.textContent = r.text;
+    const rem = document.createElement("div"); rem.className="rem"; rem.textContent = "💚 " + r.reminder;
+    const foot = document.createElement("div"); foot.className="foot";
+    const time = document.createElement("span"); time.textContent = fmtShort(r.ts);
+    const del = document.createElement("button"); del.className="del"; del.textContent="Delete";
+    del.onclick = () => { rants = rants.filter(x => x.id !== r.id); save(); renderVault(); renderChat(); };
+    foot.append(time, del);
+    c.append(t, rem, foot); list.appendChild(c);
+  });
+  if (!q){
+    const clr = document.createElement("button"); clr.className="del clear"; clr.textContent="Clear all rants";
+    clr.onclick = () => { if (confirm("Delete all rants? This can’t be undone.")){ rants=[]; save(); renderVault(); renderChat(); } };
+    list.appendChild(clr);
+  }
+}
+$("search").addEventListener("input", renderVault);
+
+document.querySelectorAll(".tab").forEach(tab => tab.addEventListener("click", () => {
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t===tab));
+  const v = tab.dataset.view;
+  chat.classList.toggle("active", v==="chat");
+  $("vault").classList.toggle("active", v==="vault");
+  $("composer").style.display = v==="chat" ? "flex" : "none";
+  if (v==="vault") renderVault(); else scrollDown();
+}));
+
+renderChat(); renderVault();
+</script>
+</body>
+</html>
